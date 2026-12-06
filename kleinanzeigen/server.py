@@ -397,18 +397,18 @@ async def get_ad_detail(ad_id: Optional[int] = None, ids: Optional[list[int]] = 
 
 @_content_tool
 @api.tool_errors("ad")
-async def get_ad_images(ad_id: int, max_images: int = 4,
+async def get_ad_images(ad_id: int, max_images: int = 4, offset: int = 0,
                         detail: Literal["low", "high"] = "low") -> list:
     """The ad's photos as images you can look at, up to
-    ``max_images`` (at most 10). Use them whenever the answer depends on what
-    the item looks like: condition, damage, completeness, or details only a
-    picture shows, such as a label or a screen.
+    ``max_images`` (at most 10) from ``offset`` on. Use them whenever the
+    answer depends on what the item looks like: condition, damage,
+    completeness, or details only a picture shows, such as a label or a screen.
 
     Args:
         ad_id: The ad id from a search.
-        max_images: How many photos to fetch. Default 4.
+        max_images: Photos to fetch. Default 4.
         detail: "low" (300x400, enough for condition and completeness) or
-            "high" (720x960, about six times the tokens) to read small print
+            "high" (720x960, 6x the tokens) to read small print
             such as a label, serial number or screen.
     """
     max_images = max(1, min(int(max_images), 10))
@@ -416,8 +416,12 @@ async def get_ad_images(ad_id: int, max_images: int = 4,
 
     ad = api.collection(data, "ad")
     size = "extraLarge" if detail == "high" else "large"
-    urls = summaries.image_urls(ad.get("pictures"), size)[:max_images]
+    all_urls = summaries.image_urls(ad.get("pictures"), size)
+    offset = max(0, int(offset))
+    urls = all_urls[offset:offset + max_images]
     if not urls:
+        if all_urls:
+            return [f"Ad {ad_id} has only {len(all_urls)} photo(s)."]
         return [f"No images found for ad {ad_id}."]
 
     async def fetch(url: str):
@@ -433,7 +437,13 @@ async def get_ad_images(ad_id: int, max_images: int = 4,
     fetched = await asyncio.gather(*(fetch(u) for u in urls))
     pictures = [img for img in fetched if img is not None]
     title = html.unescape(api.unwrap(ad.get("title")) or "") or f"ad {ad_id}"
-    return [f'{len(pictures)} image(s) for "{title}" (ad {ad_id}):', *pictures]
+    end = offset + len(urls)
+    head = f'Photos {offset + 1}-{end} of {len(all_urls)} for "{title}" (ad {ad_id})'
+    if len(pictures) < len(urls):
+        head += f", {len(urls) - len(pictures)} failed to load"
+    if end < len(all_urls):
+        head += f", more at offset={end}"
+    return [head + ":", *pictures]
 
 
 @_tool

@@ -196,9 +196,10 @@ failed}`, and an ad that is gone lands in `failed` instead of failing the rest.
 </details>
 
 <details>
-<summary><code>get_ad_images(ad_id, max_images=4, detail="low")</code>: look at an ad's photos</summary>
+<summary><code>get_ad_images(ad_id, max_images=4, offset=0, detail="low")</code>: look at an ad's photos</summary>
 
-Download an ad's photos server-side (at most 10) and return them as real image
+Download an ad's photos server-side (at most 10 per call, `offset` pages
+through the rest) and return them as real image
 content, so a vision-capable client sees the pictures instead of just URLs.
 `detail="low"` (300×400, about 160 tokens per photo) is enough for condition
 and completeness; `detail="high"` (720×960, about 900 tokens) reads small print

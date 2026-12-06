@@ -100,6 +100,22 @@ async def test_high_detail_images_ask_for_the_larger_size(ka):
     assert ka.sent("/api/v1/prod-ads/images/")[0].url.params["rule"] == "$_59.AUTO"
 
 
+async def test_images_page_with_offset(ka):
+    from mcp import Client
+    from kleinanzeigen import server as main
+    ka.on(API, "/api/ads/7.json", detail(7, "iPhone 13", images=12))
+    ka.on("img.kleinanzeigen.de", "/", httpx.Response(200, content=b"\xff\xd8jpeg",
+                                                      headers={"content-type": "image/jpeg"}))
+    async with Client(main.mcp) as client:
+        first = await client.call_tool("get_ad_images", {"ad_id": 7, "max_images": 10})
+        rest = await client.call_tool("get_ad_images", {"ad_id": 7, "max_images": 10, "offset": 10})
+        past = await client.call_tool("get_ad_images", {"ad_id": 7, "offset": 12})
+    assert "Photos 1-10 of 12" in first.content[0].text and "offset=10" in first.content[0].text
+    assert [b.type for b in rest.content] == ["text", "image", "image"]
+    assert "Photos 11-12 of 12" in rest.content[0].text and "offset=" not in rest.content[0].text
+    assert "only 12 photo(s)" in past.content[0].text
+
+
 async def test_seller_info_joins_profile_and_reputation(ka, call):
     ka.on(API, "/api/users/public/22075716/profile.json", profile())
     ka.on("gateway.kleinanzeigen.de", "/user-reputation-service/", reputation())
