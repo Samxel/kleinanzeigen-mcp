@@ -16,8 +16,6 @@ important fields to the AI.
 <p align="center">
   <a href="#highlights">Highlights</a> ·
   <a href="#setup">Setup</a> ·
-  <a href="#add-it-to-claude-and-other-mcp-clients">Add to Claude</a> ·
-  <a href="#run-it-yourself">Run</a> ·
   <a href="#tools">Tools</a> ·
   <a href="#disclaimer">Disclaimer</a> ·
   <a href="#license">License</a>
@@ -31,140 +29,139 @@ important fields to the AI.
   Downloads and analyzes the actual ad photos, allowing vision-capable AI to inspect an item's **condition, wear, damage, completeness, and other visual details** instead of relying only on the seller's description. Small by default, sharp enough to read a label when asked.
 
 - **Filters the API doesn't have**  
-  `title_only`, `require` and `exclude` are applied server-side here and page on automatically, so an AI gets **the number of real matches it asked for** instead of re-searching to work around accessories and wrong variants.
+  `title_only`, `require` and `exclude` are applied by this server, which loads further pages on its own, so an AI gets **the number of real matches it asked for** instead of re-searching to work around accessories and wrong variants.
 
 - **From discovery to full inspection**  
-  Find relevant ads, then retrieve **complete descriptions, itemised attributes, locations, seller reputation and all photos** for a deeper analysis, for one ad or up to ten at once.
+  Find relevant ads, then retrieve **complete descriptions, itemised attributes, locations and seller reputation** for up to ten ads at once, and look through each ad's **photos**.
 
 ## Setup
 
-Pick one of two ways. Neither needs anything running in the background: the
-client starts the server when it needs it.
+### 1. Install uv
 
-**With [uv](https://docs.astral.sh/uv/), no clone.** One command runs the
-current version straight from GitHub:
+[uv](https://docs.astral.sh/uv/getting-started/installation/) downloads and
+runs the server, you need nothing else. Open a new terminal after installing it.
 
-```bash
-uvx --from git+https://github.com/Samxel/kleinanzeigen-mcp kleinanzeigen-mcp --stdio
+Windows:
+
+```powershell
+winget install --id=astral-sh.uv -e
 ```
 
-**From a clone.** Requires Python 3.10+.
+macOS / Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+### 2. Add the server to your client
+
+The client starts the server by itself when it needs it.
+
+**Claude Code**
+
+```bash
+claude mcp add --scope user kleinanzeigen -- uvx --from https://github.com/Samxel/kleinanzeigen-mcp/archive/main.zip kleinanzeigen-mcp --stdio
+```
+
+**Claude Desktop**
+
+Open **Settings > Developer > Edit Config**, add this, then quit Claude Desktop
+completely and start it again:
+
+```json
+{
+  "mcpServers": {
+    "kleinanzeigen": {
+      "command": "uvx",
+      "args": ["--from", "https://github.com/Samxel/kleinanzeigen-mcp/archive/main.zip", "kleinanzeigen-mcp", "--stdio"]
+    }
+  }
+}
+```
+
+If the file already has `mcpServers`, add only the `kleinanzeigen` entry. If `uvx` isn't
+found, put its full path in `command` (`which uvx` on macOS, `where.exe uvx` on
+Windows).
+
+**Codex**
+
+```bash
+codex mcp add kleinanzeigen -- uvx --from https://github.com/Samxel/kleinanzeigen-mcp/archive/main.zip kleinanzeigen-mcp --stdio
+```
+
+**Cursor, VS Code and other clients**
+
+Put the JSON from above in the client's MCP config. In VS Code's
+`.vscode/mcp.json` the top-level key is `servers` instead of `mcpServers`.
+
+### 3. Try it
+
+Ask "Find me a used iPhone 13 with 128 GB near Berlin". Every tool is
+read-only, so you can safely set them to always allow.
+
+### Other ways to run it
+
+<details>
+<summary>From a clone</summary>
 
 ```bash
 git clone https://github.com/Samxel/kleinanzeigen-mcp
-cd kleinanzeigen-mcp
-pip install -r requirements.txt
-python main.py --stdio
 ```
 
-`uv run main.py --stdio` also works without the `pip install`: `main.py`
-declares its own dependencies.
-
-## Add it to Claude (and other MCP clients)
-
-### Claude Code
-
-One command, no config file:
+In step 2, replace everything from `uvx` on with this:
 
 ```bash
-claude mcp add kleinanzeigen -- uvx --from git+https://github.com/Samxel/kleinanzeigen-mcp kleinanzeigen-mcp --stdio
+uv run /path/to/kleinanzeigen-mcp/main.py --stdio
 ```
 
-From a clone, point it at `main.py` instead:
+In JSON that is `"command": "uv"` and
+`"args": ["run", "/path/to/kleinanzeigen-mcp/main.py", "--stdio"]`. Use forward slashes
+on Windows too.
+
+Without uv you need Python 3.10+: run `pip install -r requirements.txt` in the
+cloned folder and use `python` (`python3` on macOS/Linux) instead of `uv run`.
+
+</details>
+
+<details>
+<summary>Over HTTP, for claude.ai and the mobile apps</summary>
+
+Without `--stdio`, the server listens on `http://127.0.0.1:8020/mcp`:
 
 ```bash
-claude mcp add kleinanzeigen -- python /path/to/kleinanzeigen-mcp/main.py --stdio
+uv run /path/to/kleinanzeigen-mcp/main.py
 ```
 
-Add `--scope user` to have it in every project instead of only the current one.
-`claude mcp list` shows whether the connection came up, `claude mcp remove
-kleinanzeigen` takes it out again.
+Host, port and path are at the top of `kleinanzeigen/server.py`.
 
-### Claude Desktop
+claude.ai and the mobile apps can't reach your own machine, so they need a
+public HTTPS URL, e.g. through cloudflared. The server only accepts requests
+addressed to localhost, so the tunnel has to rewrite the Host header:
 
-Open **Settings > Developer > Edit Config**, add the `kleinanzeigen` entry to
-`claude_desktop_config.json` and restart Claude Desktop:
-
-```json
-{
-  "mcpServers": {
-    "kleinanzeigen": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/Samxel/kleinanzeigen-mcp", "kleinanzeigen-mcp", "--stdio"]
-    }
-  }
-}
+```bash
+cloudflared tunnel --url http://127.0.0.1:8020 --http-host-header 127.0.0.1:8020
 ```
 
-From a clone, use `"command": "python"` and `"args":
-["C:\\path\\to\\kleinanzeigen-mcp\\main.py", "--stdio"]` (the full path to
-`main.py`, forward slashes on macOS/Linux).
-
-Custom connectors (**Settings > Connectors**) connect from Anthropic's cloud,
-so they cannot reach a server running only on your own machine. To use the
-tools in claude.ai and the mobile apps, expose the HTTP server (see [Run it
-yourself](#run-it-yourself)) through cloudflared, ngrok or a box with a public
-hostname, and add that HTTPS URL under **Settings > Connectors > Add custom
-connector**. Anyone who finds the URL can use the server too, though, so put
+Add the tunnel's URL with `/mcp` at the end under **Settings > Connectors > Add
+custom connector**. Anyone who has the URL can use the server, so put
 authentication in front of it.
 
-Every tool is marked read-only, so clients that honour that hint won't ask
-before each call. In Claude Desktop you can also open **Settings > Connectors >
-kleinanzeigen** and set the tools' dropdown on the right to **Always allow**.
-
-### Cursor, Codex, VS Code and other JSON-config clients
-
-The same entry as for Claude Desktop, in the client's MCP config:
-
-```json
-{
-  "mcpServers": {
-    "kleinanzeigen": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/Samxel/kleinanzeigen-mcp", "kleinanzeigen-mcp", "--stdio"]
-    }
-  }
-}
-```
-
-Clients that connect to a URL instead take `"type": "http"` and `"url":
-"http://127.0.0.1:8020/mcp"`, with the server started as below.
-
-## Run it yourself
-
-Without `--stdio`, the server starts over streamable HTTP and prints where it's
-listening:
-
-```bash
-python main.py
-```
-
-```
-Starting kleinanzeigen-mcp server on http://127.0.0.1:8020/mcp
-```
-
-Point your client at that URL, e.g. `claude mcp add --transport http
-kleinanzeigen http://127.0.0.1:8020/mcp`. Host, port and path live at the top of
-`kleinanzeigen/server.py`; the port differs from geizhals-mcp (8000) and
-willhaben-mcp (8010), so all three can run side by side. Installed with pip or
-uv, the `kleinanzeigen-mcp` command and `python -m kleinanzeigen` do the same
-as `python main.py`.
+</details>
 
 ## Tools
 
 Results come as compact JSON, and fields without a value are left out. Every
-hit and ad carries its `url`; the server instructions ask the AI to link every
-ad it names.
+hit and ad carries its `url`; the AI is told to link every ad it names.
 
 <details>
 <summary><code>search_kleinanzeigen(query, ...)</code>: search listings by keyword and/or category</summary>
 
-Search by free-text keyword and/or category (id or name; a name matches the
-way a model writes it, so "Handys" finds "Handy & Telefon" and "Laptop" finds
-"Laptops & Notebooks", and a miss suggests the closest categories). Filters for
-category-specific attributes, location/radius or postcode, price range,
-offer/wanted, private/commercial, shipping and "Direkt kaufen", plus sorting
-and paging (`rows` up to 30).
+Search by free-text keyword and/or category (id or name; the name doesn't have
+to be exact: "Handys" finds "Handy & Telefon", "Laptop" finds "Laptops &
+Notebooks", and if nothing matches, the closest categories are suggested).
+Filters for category-specific attributes, location/radius or postcode, price
+range, offer/wanted, private/commercial, shipping and "Direkt kaufen", plus
+sorting and paging (`rows` up to 30).
 
 Client-side filters, applied here over what Kleinanzeigen returns, paging on
 until `rows` matches turn up or 250 ads were scanned:
@@ -198,12 +195,12 @@ failed}`, and an ad that is gone lands in `failed` instead of failing the rest.
 <details>
 <summary><code>get_ad_images(ad_id, max_images=4, offset=0, detail="low")</code>: look at an ad's photos</summary>
 
-Download an ad's photos server-side (at most 10 per call, `offset` pages
-through the rest) and return them as real image
-content, so a vision-capable client sees the pictures instead of just URLs.
-`detail="low"` (300×400, about 160 tokens per photo) is enough for condition
-and completeness; `detail="high"` (720×960, about 900 tokens) reads small print
-such as a label, a serial number or a screen.
+Download an ad's photos (at most 10 per call, `offset` pages through the rest)
+and return them as real image content, so a vision-capable client sees the
+pictures instead of just URLs. `detail="low"` (300×400, about 160 tokens per
+photo) is enough for condition and completeness; `detail="high"` (720×960,
+about 900 tokens) reads small print such as a label, a serial number or a
+screen.
 
 </details>
 
@@ -211,9 +208,9 @@ such as a label, a serial number or a screen.
 <summary><code>get_seller_info(seller_id)</code>: see who is selling</summary>
 
 Name, private vs commercial, member-since date, ad counts, followers, reply
-speed and Kleinanzeigen's reputation score. The profile half is guarded by
-IP-range anti-fraud and can fail from VPN or datacenter addresses; `partial`
-then says so and the reputation still comes back.
+speed and Kleinanzeigen's reputation score. Kleinanzeigen may block the profile
+data for VPN or datacenter addresses; `partial` then says so, and the
+reputation still comes back.
 
 </details>
 
